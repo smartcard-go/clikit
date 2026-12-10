@@ -78,4 +78,75 @@ func TestSelectAndMatchReader(t *testing.T) {
 	if !cobrax.MatchReader(readers[1], "1", 1) || cobrax.MatchReader(readers[0], "1", 0) {
 		t.Error("MatchReader index mismatch")
 	}
+
+	// Whitespace trimming in SelectReader matches MatchReader behavior.
+	if got, err := cobrax.SelectReader(readers, "  0  "); err != nil || got != readers[0] {
+		t.Fatalf("trimmed index match = %q, %v", got, err)
+	}
+	if got, err := cobrax.SelectReader(readers, "  yubikey  "); err != nil || got != readers[1] {
+		t.Fatalf("trimmed substring match = %q, %v", got, err)
+	}
+	if got, err := cobrax.SelectReader(readers, "  Yubico YubiKey OTP+FIDO+CCID  "); err != nil || got != readers[1] {
+		t.Fatalf("trimmed exact match = %q, %v", got, err)
+	}
+	// Whitespace-only selector matches empty-selector behavior: succeeds when unique, errors when ambiguous.
+	if got, err := cobrax.SelectReader(readers[:1], "   "); err != nil || got != readers[0] {
+		t.Fatalf("whitespace-only single reader = %q, %v", got, err)
+	}
+	if got, err := cobrax.SelectReader(readers[:1], ""); err != nil || got != readers[0] {
+		t.Fatalf("empty single reader = %q, %v", got, err)
+	}
+	if _, err := cobrax.SelectReader(readers, "   "); clierr.ExitCode(err) != clierr.ExitUsage {
+		t.Fatalf("whitespace-only multiple readers = %v, want ExitUsage", err)
+	}
+	if _, err := cobrax.SelectReader(nil, "   "); clierr.ExitCode(err) != clierr.ExitNoCard {
+		t.Fatalf("no readers = %v, want ExitNoCard", err)
+	}
+}
+
+func TestApplyNoFileCompletions(t *testing.T) {
+	noop := func(*cobra.Command, []string) error { return nil }
+	customFn := cobrax.CompleteStatic("alpha", "beta")
+
+	root := &cobra.Command{Use: "demo"}
+	parent := &cobra.Command{Use: "group", Args: cobra.NoArgs} // non-runnable parent
+	childNoArgs := &cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: noop}
+	parent.AddCommand(childNoArgs)
+
+	noArgs := &cobra.Command{Use: "noargs", Args: cobra.NoArgs, RunE: noop}
+	exact1 := &cobra.Command{Use: "exact1 A", Args: cobra.ExactArgs(1), RunE: noop}
+	exact2 := &cobra.Command{Use: "exact2 A B", Args: cobra.ExactArgs(2), RunE: noop}
+	min2 := &cobra.Command{Use: "min2 A B...", Args: cobra.MinimumNArgs(2), RunE: noop}
+	max1 := &cobra.Command{Use: "max1 [A]", Args: cobra.MaximumNArgs(1), RunE: noop}
+	existing := &cobra.Command{
+		Use:               "existing",
+		Args:              cobra.NoArgs,
+		ValidArgsFunction: customFn,
+		RunE:              noop,
+	}
+
+	root.AddCommand(parent, noArgs, exact1, exact2, min2, max1, existing)
+	cobrax.ApplyNoFileCompletions(root)
+
+	for _, cmd := range []*cobra.Command{noArgs, childNoArgs} {
+		if cmd.ValidArgsFunction == nil {
+			t.Errorf("%s: ValidArgsFunction is nil, want NoFileCompletions", cmd.CommandPath())
+			continue
+		}
+		got, dir := cmd.ValidArgsFunction(cmd, nil, "")
+		if len(got) != 0 || dir != cobra.ShellCompDirectiveNoFileComp {
+			t.Errorf("%s: completion = (%v, %v), want (nil, NoFileComp)", cmd.CommandPath(), got, dir)
+		}
+	}
+
+	for _, cmd := range []*cobra.Command{parent, exact1, exact2, min2, max1} {
+		if cmd.ValidArgsFunction != nil {
+			t.Errorf("%s: ValidArgsFunction was unexpectedly set", cmd.CommandPath())
+		}
+	}
+
+	got, dir := existing.ValidArgsFunction(existing, nil, "")
+	if len(got) != 2 || got[0] != "alpha" || got[1] != "beta" || dir != (cobra.ShellCompDirectiveNoFileComp|cobra.ShellCompDirectiveKeepOrder) {
+		t.Errorf("existing ValidArgsFunction was overwritten: got (%v, %v)", got, dir)
+	}
 }

@@ -136,7 +136,7 @@ func ApplyNoFileCompletions(root *cobra.Command) {
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
 		if c.Runnable() && c.ValidArgsFunction == nil && c.Args != nil {
-			if c.Args(c, []string{"_"}) != nil {
+			if c.Args(c, nil) == nil && c.Args(c, []string{"_"}) != nil {
 				c.ValidArgsFunction = cobra.NoFileCompletions
 			}
 		}
@@ -148,7 +148,7 @@ func ApplyNoFileCompletions(root *cobra.Command) {
 }
 
 // AttachExamples walks root and populates Command.Example for every command
-// whose relative path (e.g. "piv objects show") is present in examples.
+// whose relative path (e.g. "objects show") is present in examples.
 func AttachExamples(root *cobra.Command, examples map[string]string) {
 	var walk func(c *cobra.Command, path []string)
 	walk = func(c *cobra.Command, path []string) {
@@ -162,7 +162,8 @@ func AttachExamples(root *cobra.Command, examples map[string]string) {
 	walk(root, nil)
 }
 
-// SelectReader chooses a single reader from readers matching selector by:
+// SelectReader chooses a single reader from readers matching selector (after
+// trimming surrounding whitespace) by:
 //  1. exact name match
 //  2. non-negative numeric index (0..len(readers)-1)
 //  3. unique case-insensitive substring match
@@ -172,6 +173,7 @@ func SelectReader(readers []string, selector string) (string, error) {
 	if len(readers) == 0 {
 		return "", clierr.Explain("no smartcard readers attached", clierr.ErrNoCard)
 	}
+	selector = strings.TrimSpace(selector)
 	for _, r := range readers {
 		if r == selector {
 			return r, nil

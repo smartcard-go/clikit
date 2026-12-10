@@ -92,15 +92,7 @@ func (p Prompter) Secret(env, prompt string) ([]byte, error) {
 			return []byte(v), nil
 		}
 	}
-	ask := p.AskSecret
-	if ask == nil {
-		ask = DefaultAskSecret
-	}
-	b, err := ask(prompt)
-	if errors.Is(err, clierr.ErrNoTerminal) {
-		return nil, clierr.Explain(fmt.Sprintf("%s: no terminal to ask on; set %s", strings.TrimSuffix(prompt, ": "), env), err)
-	}
-	return b, err
+	return p.askSecret(env, prompt)
 }
 
 // NewSecret reads a new secret from env, or prompts twice on the terminal and
@@ -111,11 +103,15 @@ func (p Prompter) NewSecret(env, prompt string) ([]byte, error) {
 			return []byte(v), nil
 		}
 	}
-	first, err := p.Secret("", prompt)
+	first, err := p.askSecret(env, prompt)
 	if err != nil {
 		return nil, err
 	}
-	second, err := p.Secret("", "again, "+prompt)
+	againPrompt := "again: "
+	if strings.TrimRight(prompt, ",: \t") != "" {
+		againPrompt = "again, " + prompt
+	}
+	second, err := p.askSecret(env, againPrompt)
 	defer clear(second)
 	if err != nil {
 		clear(first)
@@ -126,6 +122,30 @@ func (p Prompter) NewSecret(env, prompt string) ([]byte, error) {
 		return nil, clierr.Usage("the two entries do not match")
 	}
 	return first, nil
+}
+
+func (p Prompter) askSecret(env, prompt string) ([]byte, error) {
+	ask := p.AskSecret
+	if ask == nil {
+		ask = DefaultAskSecret
+	}
+	b, err := ask(prompt)
+	if errors.Is(err, clierr.ErrNoTerminal) {
+		return nil, clierr.Explain(formatNoTerminal(env, prompt), err)
+	}
+	return b, err
+}
+
+func formatNoTerminal(env, prompt string) string {
+	label := strings.TrimRight(prompt, ",: \t")
+	msg := "no terminal to ask on"
+	if label != "" {
+		msg = label + ": " + msg
+	}
+	if env != "" {
+		msg += "; set " + env
+	}
+	return msg
 }
 
 // HexKey reads a hex-encoded symmetric key from env or prompts on the terminal.

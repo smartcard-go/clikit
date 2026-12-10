@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -89,17 +90,19 @@ func Load(cmd *cobra.Command, opts Options) (*viper.Viper, string, error) {
 	}
 
 	if cmd != nil {
-		// Bind all flags so Viper knows flag keys for AutomaticEnv, then
-		// explicitly override only flags the user actually passed on the CLI
-		// so untouched flag defaults never clobber config-file or env values.
-		bindFlags(v, cmd.InheritedFlags())
-		bindFlags(v, cmd.Flags())
+		// Bind untouched flags only when EnvPrefix is set so Viper knows
+		// flag keys for AutomaticEnv without leaking unprefixed OS env vars
+		// or overwriting config-file values with flag defaults. Explicitly
+		// passed CLI flags always take highest precedence.
+		bindEnv := opts.EnvPrefix != ""
+		bindFlags(v, cmd.InheritedFlags(), bindEnv)
+		bindFlags(v, cmd.Flags(), bindEnv)
 	}
 
 	return v, usedFile, nil
 }
 
-func bindFlags(v *viper.Viper, fs *pflag.FlagSet) {
+func bindFlags(v *viper.Viper, fs *pflag.FlagSet, bindEnv bool) {
 	if fs == nil {
 		return
 	}
@@ -123,9 +126,18 @@ func bindFlags(v *viper.Viper, fs *pflag.FlagSet) {
 					v.Set(key, ss)
 					return
 				}
+			case "stringArray":
+				if sv, ok := f.Value.(pflag.SliceValue); ok {
+					v.Set(key, slices.Clone(sv.GetSlice()))
+					return
+				}
+				if sa, err := fs.GetStringArray(f.Name); err == nil {
+					v.Set(key, sa)
+					return
+				}
 			}
 			v.Set(key, f.Value.String())
-		} else {
+		} else if bindEnv {
 			// Register key with Viper so AutomaticEnv recognizes it without
 			// overwriting config-file values with flag defaults.
 			_ = v.BindEnv(key)

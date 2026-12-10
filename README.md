@@ -10,3 +10,4 @@ Shared pure-Go CLI, terminal, PKI, revocation, formatting, APDU tracing, and Vip
 - **`pki`**: RFC 4514 `ParseName`, PEM/DER cert & key I/O (classical + PQC via pluggable SPKI parser), self-signing, signature verification (RSA, ECDSA, Ed25519, ML-DSA), and SSRF-hardened CRL/OCSP revocation checks.
 - **`sheet`**: aligned terminal tables (`Sheet`), hierarchical detail trees (`Node`/`WriteTree`), retry/expiry formatting, public key names, and PIV/X.509/PQC OID names.
 - **`config`**: non-global `viper.New()` + Cobra config loader (`flags > env > config file > defaults`) with built-in secret-key rejection (`RejectKeys`).
+- **`cobrax`**: Cobra execution with missing-argument help rendering (`Execute`, `ErrHelpShown`, `NormalizeError`), example attachment (`AttachExamples`), reader matching/selection (`SelectReader`, `MatchReader`), and shell completion helpers (`CompleteArgs`, `CompleteFiles`, `CompleteStatic`, `CompleteReaders`, `ApplyNoFileCompletions`).
