@@ -5,8 +5,11 @@ package cobrax
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,6 +24,28 @@ import (
 // [clierr.ExitUsage] and its message is empty so Main does not print a
 // redundant error line.
 var ErrHelpShown = clierr.Usage("")
+
+// Main runs root with args under SIGINT cancellation, writes any non-silent
+// error to root.ErrOrStderr(), and returns a stable [clierr] exit code.
+func Main(root *cobra.Command, args []string, classifiers ...clierr.Classifier) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	errOut := root.ErrOrStderr()
+	err := Execute(ctx, root, args, errOut)
+	if err == nil {
+		return clierr.ExitOK
+	}
+	if errors.Is(err, ErrHelpShown) {
+		return clierr.ExitUsage
+	}
+	if !errors.Is(err, context.Canceled) {
+		if msg := clierr.Reason(err); msg != "" {
+			_, _ = fmt.Fprintf(errOut, "%s: %s\n", root.Name(), msg)
+		}
+	}
+	return clierr.ExitCode(err, classifiers...)
+}
 
 // Execute runs root with args under ctx. If a command requiring positional
 // arguments is invoked with zero arguments, Execute writes that subcommand's
