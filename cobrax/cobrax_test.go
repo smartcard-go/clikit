@@ -2,6 +2,8 @@ package cobrax_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -148,5 +150,51 @@ func TestApplyNoFileCompletions(t *testing.T) {
 	got, dir := existing.ValidArgsFunction(existing, nil, "")
 	if len(got) != 2 || got[0] != "alpha" || got[1] != "beta" || dir != (cobra.ShellCompDirectiveNoFileComp|cobra.ShellCompDirectiveKeepOrder) {
 		t.Errorf("existing ValidArgsFunction was overwritten: got (%v, %v)", got, dir)
+	}
+}
+
+func TestMainContext(t *testing.T) {
+	errDenied := errors.New("denied")
+	buildRoot := func(buf *bytes.Buffer) *cobra.Command {
+		root := &cobra.Command{
+			Use:           "srv",
+			SilenceUsage:  true,
+			SilenceErrors: true,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				if len(args) > 0 && args[0] == "wait" {
+					<-cmd.Context().Done()
+					return cmd.Context().Err()
+				}
+				return errDenied
+			},
+		}
+		root.SetErr(buf)
+		return root
+	}
+
+	var buf bytes.Buffer
+	code := cobrax.MainContext(t.Context(), buildRoot(&buf), nil, func(err error) (int, bool) {
+		if errors.Is(err, errDenied) {
+			return clierr.ExitAuth, true
+		}
+		return 0, false
+	})
+	if code != clierr.ExitAuth {
+		t.Fatalf("MainContext classified exit = %d, want %d", code, clierr.ExitAuth)
+	}
+	if !strings.Contains(buf.String(), "srv: denied") {
+		t.Fatalf("expected error output, got %q", buf.String())
+	}
+
+	// Pre-canceled context suppresses error printing (like SIGTERM/SIGINT shutdown).
+	buf.Reset()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	code = cobrax.MainContext(ctx, buildRoot(&buf), []string{"wait"})
+	if code != clierr.ExitError {
+		t.Fatalf("MainContext canceled code = %d, want %d", code, clierr.ExitError)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("expected no stderr output for context.Canceled, got %q", buf.String())
 	}
 }

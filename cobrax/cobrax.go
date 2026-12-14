@@ -30,7 +30,12 @@ var ErrHelpShown = clierr.Usage("")
 func Main(root *cobra.Command, args []string, classifiers ...clierr.Classifier) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	return MainContext(ctx, root, args, classifiers...)
+}
 
+// MainContext runs root with args under ctx, writes any non-silent error to
+// root.ErrOrStderr(), and returns a stable [clierr] exit code.
+func MainContext(ctx context.Context, root *cobra.Command, args []string, classifiers ...clierr.Classifier) int {
 	errOut := root.ErrOrStderr()
 	err := Execute(ctx, root, args, errOut)
 	if err == nil {
