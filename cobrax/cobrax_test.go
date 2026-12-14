@@ -191,8 +191,8 @@ func TestMainContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	code = cobrax.MainContext(ctx, buildRoot(&buf), []string{"wait"})
-	if code != clierr.ExitError {
-		t.Fatalf("MainContext canceled code = %d, want %d", code, clierr.ExitError)
+	if code != clierr.ExitInterrupted {
+		t.Fatalf("MainContext canceled code = %d, want %d", code, clierr.ExitInterrupted)
 	}
 	if buf.Len() != 0 {
 		t.Fatalf("expected no stderr output for context.Canceled, got %q", buf.String())
