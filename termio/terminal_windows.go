@@ -2,10 +2,19 @@
 
 package termio
 
-import "os"
+import (
+	"os"
+
+	"golang.org/x/term"
+
+	"github.com/smartcard-go/clikit/clierr"
+)
 
 func openTerminal() (in, out *os.File, err error) {
-	in, err = os.OpenFile("CONIN$", os.O_RDONLY, 0)
+	if !term.IsTerminal(int(os.Stdin.Fd())) && !term.IsTerminal(int(os.Stderr.Fd())) {
+		return nil, nil, clierr.ErrNoTerminal
+	}
+	in, err = os.OpenFile("CONIN$", os.O_RDWR, 0)
 	if err != nil {
 		return nil, nil, err
 	}
