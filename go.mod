@@ -3,7 +3,7 @@ module github.com/smartcard-go/clikit
 go 1.27
 
 require (
-	github.com/smartcard-go/iso7816 v0.0.4-0.20261210092442-802049ceaf3f
+	github.com/smartcard-go/iso7816 v0.0.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0
