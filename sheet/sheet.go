@@ -128,7 +128,11 @@ func writeTable(b *strings.Builder, lines []sheetLine) {
 		}
 		dashes := make([]string, cols)
 		for k := range dashes {
-			dashes[k] = strings.Repeat("-", widest[k])
+			n := widest[k]
+			if k < cols-1 && k < len(width) {
+				n = width[k]
+			}
+			dashes[k] = strings.Repeat("-", n)
 		}
 		write(l.indent, dashes)
 	}
