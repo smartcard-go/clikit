@@ -19,10 +19,10 @@ func TestExtendedCompletionsAndMain(t *testing.T) {
 	root.PersistentFlags().String("config", "", "config path")
 
 	sub := &cobra.Command{
-		Use:   "import <FILE>",
-		Args:  cobra.ExactArgs(1),
+		Use:               "import <FILE>",
+		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: cobrax.CompleteArgs(cobrax.CompleteFilesArg("pem", "crt")),
-		RunE:  func(*cobra.Command, []string) error { return nil },
+		RunE:              func(*cobra.Command, []string) error { return nil },
 	}
 	sub.Flags().String("dir", "", "output dir")
 	sub.Flags().String("account", "", "account name")

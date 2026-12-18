@@ -5,6 +5,7 @@ package termio
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -46,35 +47,64 @@ func IsTerminalReader(r io.Reader) bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
-// DefaultAskSecret prompts on the controlling terminal without echo.
+// DefaultAskSecret prompts on the controlling terminal without echo, or via an
+// askpass program when SSH_ASKPASS_REQUIRE=force or no terminal is available
+// (unless SSH_ASKPASS_REQUIRE=never).
 func DefaultAskSecret(prompt string) ([]byte, error) {
+	req := askpassRequire()
+	if req == "force" {
+		if prog := FindAskpass(""); prog != "" {
+			return AskpassSecret(context.Background(), prog, prompt)
+		}
+		return nil, clierr.ErrNoTerminal
+	}
 	in, out, err := openTerminal()
-	if err != nil {
-		return nil, clierr.ErrNoTerminal
+	if err == nil && term.IsTerminal(int(in.Fd())) {
+		defer closeTerminal(in, out)
+		_, _ = fmt.Fprint(out, prompt)
+		b, err := term.ReadPassword(int(in.Fd()))
+		_, _ = fmt.Fprintln(out)
+		return b, err
 	}
-	defer closeTerminal(in, out)
-	if !term.IsTerminal(int(in.Fd())) {
-		return nil, clierr.ErrNoTerminal
+	if err == nil {
+		closeTerminal(in, out)
 	}
-	_, _ = fmt.Fprint(out, prompt)
-	b, err := term.ReadPassword(int(in.Fd()))
-	_, _ = fmt.Fprintln(out)
-	return b, err
+	if req != "never" {
+		if prog := FindAskpass(""); prog != "" {
+			return AskpassSecret(context.Background(), prog, prompt)
+		}
+	}
+	return nil, clierr.ErrNoTerminal
 }
 
-// DefaultAskConfirm asks a yes/no question on the controlling terminal.
+// DefaultAskConfirm asks a yes/no question on the controlling terminal, or via
+// an askpass program (SSH_ASKPASS_PROMPT=confirm) when forced or headless.
 func DefaultAskConfirm(question string) bool {
+	req := askpassRequire()
+	if req == "force" {
+		if prog := FindAskpass(""); prog != "" {
+			ok, err := AskpassConfirm(context.Background(), prog, question)
+			return err == nil && ok
+		}
+		return false
+	}
 	in, out, err := openTerminal()
-	if err != nil {
-		return false
+	if err == nil && term.IsTerminal(int(in.Fd())) {
+		defer closeTerminal(in, out)
+		_, _ = fmt.Fprintf(out, "%s [y/N] ", question)
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
 	}
-	defer closeTerminal(in, out)
-	if !term.IsTerminal(int(in.Fd())) {
-		return false
+	if err == nil {
+		closeTerminal(in, out)
 	}
-	_, _ = fmt.Fprintf(out, "%s [y/N] ", question)
-	line, _ := bufio.NewReader(in).ReadString('\n')
-	return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
+	if req != "never" {
+		if prog := FindAskpass(""); prog != "" {
+			ok, err := AskpassConfirm(context.Background(), prog, question)
+			return err == nil && ok
+		}
+	}
+	return false
 }
 
 func closeTerminal(in, out *os.File) {
